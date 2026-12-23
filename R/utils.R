@@ -57,7 +57,7 @@ fl <- function(x) {
 tf_function_weakly <- function(f, ...) {
   reference <- new.env(parent = emptyenv())
   traced <- tensorflow::tf_function(
-    f = call_weakly_held(reference, formals(f)),
+    f = make_stand_in(reference, formals(f)),
     # greta writes tf$cond() and tf$while_loop() itself, so it doesn't need
     # autograph to rewrite R's if and loops, nor the tfautograph package
     autograph = FALSE,
@@ -67,14 +67,15 @@ tf_function_weakly <- function(f, ...) {
   traced
 }
 
-# The function TensorFlow holds in place of f. It has f's arguments, looks f up
-# through the weak reference in reference$f, and calls it with what it was given
-call_weakly_held <- function(reference, f_arguments) {
+# A stand-in for f, for TensorFlow to hold in its place. It takes f's arguments,
+# as memoise::memoise()'s wrapper does, looks f up through the weak reference in
+# reference$f, and calls f with what it was given
+make_stand_in <- function(reference, f_arguments) {
   # otherwise reference is a promise, which would hold on to f until the first
   # call
   force(reference)
-  call_f <- function() {
-    # everything call_f() was called with, before any other variable is made
+  stand_in <- function() {
+    # everything stand_in() was called with, before any other variable is made
     inputs <- as.list(environment())
     f <- rlang::wref_value(reference$f)
     # greta calls a traced function only through the handle that keeps f alive
@@ -92,8 +93,8 @@ call_weakly_held <- function(reference, f_arguments) {
   }
   # f's own arguments rather than `...`, as reticulate makes a Python function
   # with the same arguments, and Python has no `...`
-  formals(call_f) <- f_arguments
-  call_f
+  formals(stand_in) <- f_arguments
+  stand_in
 }
 
 # TFP keeps every bijector's results in one cache for the session, keyed weakly

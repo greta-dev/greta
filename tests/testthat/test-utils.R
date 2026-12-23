@@ -15,6 +15,6 @@ test_that("a traced function whose R function was freed errors clearly", {
   reference <- new.env(parent = emptyenv())
   reference$f <- rlang::new_weakref(new.env(), value = identity)
   gc()
-  call_f <- call_weakly_held(reference, formals(identity))
-  expect_error(call_f(1), "after the R function it traces was freed")
+  stand_in <- make_stand_in(reference, formals(identity))
+  expect_error(stand_in(1), "after the R function it traces was freed")
 })
