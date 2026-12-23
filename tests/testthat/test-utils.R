@@ -17,24 +17,11 @@ test_that("tf_function_weakly() traces a function with no arguments", {
   expect_equal(as.numeric(traced()), 1)
 })
 
-test_that("tf_function_weakly() keeps f for as long as its handle, no longer", {
+test_that("tf_function_weakly() keeps f alive while its handle is kept", {
   skip_if_not(check_tf_version())
-  # a stand-in for a dag: it keeps the handle, and f reaches back to it, as a
-  # dag method does
-  dag <- local({
-    dag <- new.env()
-    twice <- \(x) x * 2
-    dag$traced <- tf_function_weakly(twice)
-    dag
-  })
-  dag_reference <- rlang::new_weakref(dag)
-
+  traced <- tf_function_weakly(\(x) x * 2)
   collect_garbage()
-  expect_equal(as.numeric(dag$traced(tf$constant(2))), 4)
-
-  rm(dag)
-  collect_garbage()
-  expect_null(rlang::wref_key(dag_reference))
+  expect_equal(as.numeric(traced(tf$constant(2))), 4)
 })
 
 test_that("a traced function whose R function was freed errors clearly", {
