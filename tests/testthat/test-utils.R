@@ -1,16 +1,3 @@
-test_that("tf_function_weakly() autographs the function it traces", {
-  skip_if_not(check_tf_version())
-  sign_of <- function(x) {
-    if (x > 0) {
-      tf$constant(1)
-    } else {
-      tf$constant(-1)
-    }
-  }
-  traced <- tf_function_weakly(sign_of)
-  expect_equal(as.numeric(traced(tf$constant(-2))), -1)
-})
-
 test_that("tf_function_weakly() traces a function with no arguments", {
   skip_if_not(check_tf_version())
   traced <- tf_function_weakly(\() tf$constant(1))

@@ -58,15 +58,12 @@ tf_function_weakly <- function(f, ...) {
   reference <- new.env(parent = emptyenv())
   traced <- tensorflow::tf_function(
     f = call_weakly_held(reference, formals(f)),
+    # greta writes tf$cond() and tf$while_loop() itself, so it doesn't need
+    # autograph to rewrite R's if and loops, nor the tfautograph package
     autograph = FALSE,
     ...
   )
-  # f is autographed itself, not the wrapper: autograph rewrites only the body
-  # of the function it is given, and tfautograph's on.exit() errors on a second
-  # on.exit() call, whatever its `add`, so f registers at most one and the
-  # wrapper, left alone, registers the bijector cache's clearing
-  autographed_f <- tfautograph::autograph(f)
-  reference$f <- rlang::new_weakref(environment(traced), value = autographed_f)
+  reference$f <- rlang::new_weakref(environment(traced), value = f)
   traced
 }
 
