@@ -47,6 +47,73 @@ fl <- function(x) {
   tf$constant(x, dtype = tf_float())
 }
 
+# tensorflow::tf_function(), holding f weakly: the traced function reaches f
+# through a weak reference, which keeps f alive only while the handle this
+# returns is kept. tf_function() keeps f alive for as long as the traced
+# function, so a method traced and stored on its own object kept that object,
+# and the model, for the rest of the session (greta-dev/greta#279). Call
+# through the returned handle: another handle to the same traced function
+# doesn't keep f alive. Each trace also clears TFP's bijector cache.
+tf_function_weakly <- function(f, ...) {
+  reference <- new.env(parent = emptyenv())
+  traced <- tensorflow::tf_function(
+    f = make_stand_in(reference, formals(f)),
+    # greta writes tf$cond() and tf$while_loop() itself, so it doesn't need
+    # autograph to rewrite R's if and loops, nor the tfautograph package
+    autograph = FALSE,
+    ...
+  )
+  reference$f <- rlang::new_weakref(environment(traced), value = f)
+  traced
+}
+
+# A stand-in for f, for TensorFlow to hold in its place. It takes f's arguments,
+# as memoise::memoise()'s wrapper does, looks f up through the weak reference in
+# reference$f, and calls f with what it was given
+make_stand_in <- function(reference, f_arguments) {
+  # otherwise reference is a promise, which would hold on to f until the first
+  # call
+  force(reference)
+  stand_in <- function() {
+    # everything stand_in() was called with, before any other variable is made
+    inputs <- as.list(environment())
+    f <- rlang::wref_value(reference$f)
+    # greta calls a traced function only through the handle that keeps f alive
+    if (is.null(f)) {
+      cli::cli_abort(
+        "A traced function was called after the R function it traces was freed",
+        .internal = TRUE
+      )
+    }
+    # TensorFlow calls this only to trace f, so the cache is cleared each time
+    # f has been traced; for f traced inside another traced function, that is
+    # partway through the outer trace
+    on.exit(clear_bijector_cache(), add = TRUE)
+    do.call(f, inputs)
+  }
+  # f's own arguments rather than `...`, as reticulate makes a Python function
+  # with the same arguments, and Python has no `...`
+  formals(stand_in) <- f_arguments
+  stand_in
+}
+
+# TFP keeps every bijector's results in one cache for the session, keyed weakly
+# on tensors but holding them strongly. In a traced function they all belong to
+# one graph, so the entries keep the graph alive for the rest of the session.
+# Clearing the cache frees the graph, and drops other bijectors' results, which
+# they compute again if asked. greta-dev/greta#279
+clear_bijector_cache <- function() {
+  # an unsupported TFP version, which GRETA_ALLOW_UNSUPPORTED_DEPS permits, may
+  # keep no such cache, and failing here would fail every graph build
+  if (!reticulate::py_has_attr(tfp$bijectors$Bijector, "_cache")) {
+    return(invisible())
+  }
+  inspect <- reticulate::import("inspect")
+  # the cache every bijector shares, not the view bound to one class
+  shared_cache <- inspect$getattr_static(tfp$bijectors$Bijector, "_cache")
+  shared_cache$clear()
+}
+
 # get the tensor for the batch size in the dag recently defined (since it's
 # not always possible to pass the dag in)
 get_batch_size <- function() {

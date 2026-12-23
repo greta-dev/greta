@@ -633,6 +633,23 @@ test_that("mcmc() traces a model's sampler loop once, across calls", {
   expect_identical(trace_count(second), 1L)
 })
 
+test_that("a model and its graph are freed once dropped, after mcmc()", {
+  skip_if_not(check_tf_version())
+  x <- normal(0, 1)
+  m <- model(x)
+  draws <- mcmc(m, warmup = 10, n_samples = 10, chains = 1, verbose = FALSE)
+  # weak references, which don't keep what they refer to alive
+  dag <- rlang::new_weakref(m$dag)
+  graph <- reticulate::import("weakref")$ref(
+    m$dag$tf_log_prob_function$get_concrete_function()$graph
+  )
+
+  rm(x, m, draws)
+  collect_garbage()
+  expect_null(rlang::wref_key(dag))
+  expect_null(graph())
+})
+
 test_that("samplers sharing a model get the draws they would get alone", {
   skip_if_not(check_tf_version())
   x <- normal(0, 1)

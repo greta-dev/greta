@@ -263,6 +263,23 @@ def count_traced_functions():
   expect_identical(count_traced_functions(), before)
 })
 
+test_that("a model and its graph are freed once dropped, after opt()", {
+  skip_if_not(check_tf_version())
+  x <- normal(0, 1)
+  m <- model(x)
+  fit <- opt(m)
+  # weak references, which don't keep what they refer to alive
+  dag <- rlang::new_weakref(m$dag)
+  graph <- reticulate::import("weakref")$ref(
+    m$dag$tf_log_prob_function_one_row$get_concrete_function()$graph
+  )
+
+  rm(x, m, fit)
+  collect_garbage()
+  expect_null(rlang::wref_key(dag))
+  expect_null(graph())
+})
+
 test_that("opt accepts initial values for TFP optimisers", {
   skip_if_not(check_tf_version())
 

@@ -1349,3 +1349,13 @@ batch_crossprods <- function(inputs) {
   crossprods <- apply(inputs, 1, \(a) t(a) %*% a)
   aperm(array(crossprods, c(n_col, n_col, n_batch)), c(3, 1, 2))
 }
+
+# Run R's garbage collector then Python's, twice: a freed R object can release a
+# Python object, which can release more R objects in turn
+collect_garbage <- function() {
+  python_gc <- reticulate::import("gc")
+  gc()
+  python_gc$collect()
+  gc()
+  python_gc$collect()
+}
