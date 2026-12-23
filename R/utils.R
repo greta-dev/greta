@@ -67,17 +67,15 @@ tf_function_weakly <- function(f, ...) {
   traced
 }
 
-# a function with the given arguments that calls the function held by the weak
-# reference in reference$f, made here so that its enclosure holds nothing that
-# reaches f
-call_weakly_held <- function(reference, arguments) {
-  # left as a promise, reference would hold on to the frame of
-  # tf_function_weakly(), and f with it, until the first call
+# The function TensorFlow holds in place of f. It has f's arguments, looks f up
+# through the weak reference in reference$f, and calls it with what it was given
+call_weakly_held <- function(reference, f_arguments) {
+  # otherwise reference is a promise, which would hold on to f until the first
+  # call
   force(reference)
-  # character() rather than the NULL names() gives a function with no
-  # arguments, which mget() rejects
-  argument_names <- as.character(names(arguments))
   call_f <- function() {
+    # everything call_f() was called with, before any other variable is made
+    inputs <- as.list(environment())
     f <- rlang::wref_value(reference$f)
     # greta calls a traced function only through the handle that keeps f alive
     if (is.null(f)) {
@@ -90,9 +88,11 @@ call_weakly_held <- function(reference, arguments) {
     # f has been traced; for f traced inside another traced function, that is
     # partway through the outer trace
     on.exit(clear_bijector_cache(), add = TRUE)
-    do.call(f, mget(argument_names, envir = environment()))
+    do.call(f, inputs)
   }
-  formals(call_f) <- arguments
+  # f's own arguments rather than `...`, as reticulate makes a Python function
+  # with the same arguments, and Python has no `...`
+  formals(call_f) <- f_arguments
   call_f
 }
 
